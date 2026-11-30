@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="留言給阿公阿嬤">
+<meta name="referrer" content="no-referrer">
+<title>留言給阿公阿嬤 · 愷愷 TV</title>
+<!--
+  愷愷 TV 家人留言網頁（純靜態，一個檔案）。可以放在任何地方：GitHub Pages、Cloudflare Pages、Netlify…
+  主題放在網址 # 後面（#t=<主題>&s=<伺服器>），# 後面的東西不會送到放網頁的伺服器。
+  留言送到 ntfy（https://ntfy.sh 或你自架的 ntfy），電視那邊一直連著同一個主題。
+-->
+<style>
+  :root { --bg:#14161c; --card:#1f232c; --line:#2d3340; --fg:#f5f6f8; --mut:#9aa3b2; --acc:#ffd54f; --ok:#4caf50; --err:#ff6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:calc(18px + env(safe-area-inset-top)) 18px 40px; }
+  h1 { font-size:26px; margin:6px 0 2px; } .sub { color:var(--mut); font-size:15px; margin:0 0 18px; }
+  label { display:block; font-size:15px; color:var(--mut); margin:14px 0 6px; }
+  input, textarea { width:100%; border:2px solid var(--line); background:var(--card); color:var(--fg);
+    border-radius:16px; padding:14px 16px; font-size:20px; font-family:inherit; outline:none; }
+  input:focus, textarea:focus { border-color:var(--acc); }
+  textarea { min-height:150px; font-size:24px; line-height:1.4; resize:vertical; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .chip { border:1px solid var(--line); background:#262b36; color:var(--fg); border-radius:999px;
+    padding:9px 14px; font-size:16px; }
+  .names .chip.on { background:var(--acc); color:#111; border-color:var(--acc); font-weight:700; }
+  button.send { width:100%; margin-top:18px; border:0; border-radius:20px; padding:18px; font-size:24px; font-weight:800;
+    background:var(--acc); color:#111; box-shadow:0 8px 24px rgba(255,213,79,.25); }
+  button.send:disabled { opacity:.5; }
+  .status { min-height:26px; margin-top:12px; font-size:17px; text-align:center; }
+  .status.ok { color:var(--ok); } .status.err { color:var(--err); }
+  h2 { font-size:18px; margin:30px 0 10px; color:var(--mut); font-weight:600; }
+  .msg { background:var(--card); border-radius:14px; padding:12px 14px; margin-bottom:8px; }
+  .msg .t { font-size:18px; white-space:pre-wrap; word-break:break-word; }
+  .msg .m { font-size:13px; color:var(--mut); margin-top:4px; }
+  .msg.ack { background:#17301c; } .msg.ack .t { color:#b9f6ca; font-size:16px; }
+  .setup { background:var(--card); border:2px dashed var(--line); border-radius:16px; padding:16px; margin-bottom:12px; }
+  .foot { color:#5d6676; font-size:12px; margin-top:28px; line-height:1.6; }
+  .me { display:flex; align-items:center; gap:16px; margin-top:12px; background:var(--card); border-radius:18px; padding:12px 14px; }
+  .av { width:84px; height:84px; border-radius:50%; flex:none; object-fit:cover; border:3px solid #fff;
+    display:flex; align-items:center; justify-content:center; font-size:38px; font-weight:800; color:#fff; background:#555; }
+  .av.sm { width:40px; height:40px; font-size:18px; border-width:2px; }
+  .me .txt { flex:1; font-size:15px; color:var(--mut); line-height:1.5; }
+  .pick { border:2px solid var(--acc); color:var(--acc); background:transparent; border-radius:14px; padding:10px 14px;
+    font-size:17px; font-weight:700; white-space:nowrap; }
+  .msg { display:flex; gap:12px; align-items:flex-start; } .msg .body { flex:1; min-width:0; }
+  .admin { margin-top:30px; border-top:1px solid var(--line); padding-top:8px; }
+  .person { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:14px; padding:10px 12px; margin-bottom:8px; }
+  .person .n { flex:1; font-size:18px; } .person .n small { display:block; color:var(--mut); font-size:12px; }
+  .person button { border:1px solid var(--line); background:#262b36; color:var(--fg); border-radius:10px; padding:8px 10px; font-size:14px; }
+  .count { float:right; color:var(--mut); font-size:13px; margin-top:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📺 留言給阿公阿嬤</h1>
+  <p class="sub">打好按「送出」，客廳電視會馬上跳出大字留言（正在看的節目會先暫停）。</p>
+
+  <div id="setup" class="setup" hidden>
+    <b>還沒設定電視的主題</b>
+    <p class="sub" style="margin:6px 0 0">請掃電視「桌面設定 → 家人留言板」的 QR code 打開這頁，或把主題貼在下面：</p>
+    <input id="topicIn" placeholder="kaitv-xxxxxxxx…" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <button class="send" style="margin-top:10px;padding:12px;font-size:18px" onclick="saveTopic()">儲存</button>
+  </div>
+
+  <label for="name">你是誰？（電視上會顯示）</label>
+  <input id="name" maxlength="20" placeholder="例如：愷愷、媽媽、小美" autocomplete="nickname">
+  <div class="chips names" id="nameChips"></div>
+
+  <div class="me">
+    <div id="myAv" class="av"></div>
+    <div class="txt" id="avTxt">放一張你的照片，阿公阿嬤一看就知道是誰傳的（只要選一次）。</div>
+    <label class="pick" style="margin:0;color:var(--acc)">📷 選照片<input id="avFile" type="file" accept="image/*" hidden></label>
+  </div>
+
+  <label for="text">留言 <span class="count" id="count">0 / 300</span></label>
+  <textarea id="text" maxlength="300" placeholder="想跟阿公阿嬤說什麼？"></textarea>
+  <div class="chips" id="quick"></div>
+
+  <button class="send" id="send" onclick="send()">送出 ➜</button>
+  <div class="status" id="status"></div>
+
+  <div id="admin" class="admin" hidden>
+    <h2>電視上的人物照片（在家連 Wi-Fi 時才看得到）</h2>
+    <p class="sub">幫任何人換照片（例如阿姨不會用手機）。這裡設定的照片會鎖定，家人手機傳的不會蓋掉。</p>
+    <div id="people"></div>
+    <div class="person"><input id="newName" placeholder="新增名字，例如：阿姨" style="font-size:17px;padding:10px">
+      <label class="pick" style="margin:0;color:var(--acc)">選照片<input id="newFile" type="file" accept="image/*" hidden></label></div>
+  </div>
+
+  <h2>最近 24 小時</h2>
+  <div id="list"><p class="sub">載入中…</p></div>
+
+  <p class="foot">留言經由 <span id="srv">ntfy.sh</span> 傳送（免費、免帳號）。知道這個網址的人都能送留言到電視，請只分享給家人。</p>
+</main>
+<script>
+const P = new URLSearchParams(location.hash.slice(1));
+if (P.get('t')) localStorage.setItem('kai.topic', P.get('t'));
+if (P.get('s')) localStorage.setItem('kai.server', P.get('s'));
+let topic = localStorage.getItem('kai.topic') || '';
+const server = (localStorage.getItem('kai.server') || 'https://ntfy.sh').replace(/\/+$/, '');
+const $ = id => document.getElementById(id);
+$('srv').textContent = server.replace(/^https?:\/\//, '');
+
+const QUICK = ['吃飽了嗎？', '我等一下就回家 🏠', '記得吃藥喔 💊', '今天會晚一點到', '晚安，早點睡 🌙', '愛你們 ❤️'];
+const NAMES = ['愷愷', '媽媽', '爸爸'];
+$('quick').innerHTML = QUICK.map(q => `<button class="chip" type="button">${q}</button>`).join('');
+$('quick').onclick = e => { if (e.target.classList.contains('chip')) { $('text').value = e.target.textContent; upd(); $('text').focus(); } };
+function drawNames() {
+  const cur = $('name').value.trim();
+  $('nameChips').innerHTML = NAMES.map(n => `<button class="chip${n === cur ? ' on' : ''}" type="button">${n}</button>`).join('');
+}
+$('nameChips').onclick = e => { if (e.target.classList.contains('chip')) { $('name').value = e.target.textContent; saveName(); } };
+$('name').value = localStorage.getItem('kai.name') || '';
+$('name').oninput = saveName;
+function saveName() { localStorage.setItem('kai.name', $('name').value.trim()); drawNames(); if (typeof drawMe === 'function') drawMe(); }
+drawNames();
+const upd = () => $('count').textContent = `${$('text').value.length} / 300`;
+$('text').oninput = upd;
+
+// ── 人物照片 ──
+const COLORS = ['#E53935', '#1E88E5', '#43A047', '#8E24AA', '#F4511E', '#00897B', '#6D4C41', '#3949AB'];
+function initial(n) { const c = [...(n || '?').trim()]; return (c.length >= 2 && '小阿老'.includes(c[0]) ? c[1] : c[0] || '?').toUpperCase(); }
+function colorOf(n) { let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+function avHtml(name, src, cls) {
+  return src ? `<img class="av ${cls || ''}" src="${src}" alt="">`
+    : `<div class="av ${cls || ''}" style="background:${colorOf(name)}">${esc(initial(name))}</div>`;
+}
+async function squareJpeg(file, size = 256) {
+  let img;
+  try { img = await createImageBitmap(file); }            // 會照手機照片的方向（EXIF）轉正
+  catch (e) { img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); }
+  const w = img.width, h = img.height, s = Math.min(w, h);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  c.getContext('2d').drawImage(img, (w - s) / 2, (h - s) * 0.4, s, s, 0, 0, size, size); // 直的照片偏上裁（臉通常在上面）
+  return await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
+}
+const blobToDataUrl = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+const dataUrlToBlob = async d => new Blob([await (await fetch(d)).arrayBuffer()]); // 不帶型別 → 瀏覽器不會先送 CORS 預檢
+function drawMe() {
+  const n = $('name').value.trim(), src = localStorage.getItem('kai.avatar');
+  $('myAv').outerHTML = avHtml(n || '?', src).replace('class="av ', 'id="myAv" class="av ');
+}
+$('avFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const blob = await squareJpeg(f);
+    localStorage.setItem('kai.avatar', await blobToDataUrl(blob));
+    localStorage.removeItem('kai.avatarSent'); drawMe();
+    $('avTxt').textContent = '照片已選好 👍';
+    if ($('name').value.trim() && topic) { await sendAvatar(true); }
+  } catch (err) { status('照片讀不到：' + err.message, 'err'); }
+  e.target.value = '';
+};
+// 照片只在第一次、換照片、換名字、或超過 2.5 小時（ntfy.sh 附件只留 3 小時）才重送，不會每則留言都送
+async function sendAvatar(force) {
+  const d = localStorage.getItem('kai.avatar'), name = $('name').value.trim();
+  if (!d || !name || !topic) return;
+  const last = JSON.parse(localStorage.getItem('kai.avatarSent') || '{}');
+  if (!force && last.name === name && last.topic === topic && Date.now() - last.t < 2.5 * 3600e3) return;
+  const q = new URLSearchParams({ title: name, tags: 'kai-avatar', filename: 'avatar.jpg', message: '人物照片' });
+  const r = await fetch(`${server}/${encodeURIComponent(topic)}?${q}`, { method: 'POST', body: await dataUrlToBlob(d) });
+  if (!r.ok) throw new Error('照片 HTTP ' + r.status);
+  localStorage.setItem('kai.avatarSent', JSON.stringify({ name, topic, t: Date.now() }));
+  $('avTxt').textContent = '照片已送到電視 ✅（換照片再按一次「選照片」）';
+}
+
+// ── 在家（從電視的網址打開）可以管理電視上每個人的照片 ──
+const PIN = P.get('k');
+const onTv = PIN && location.port === '8765';
+async function loadPeople() {
+  if (!onTv) return;
+  $('admin').hidden = false;
+  const list = await (await fetch(`/api/avatars?k=${PIN}`)).json();
+  $('people').innerHTML = list.map((p, i) => `<div class="person">` +
+    avHtml(p.name, p.photo ? `/api/avatar?action=get&k=${PIN}&name=${encodeURIComponent(p.name)}&v=${Date.now()}` : '', 'sm') +
+    `<div class="n">${esc(p.name)}<small>${p.photo ? (p.src === 'tv' ? '電視上設定（鎖定）' : '家人手機傳的') : '沒有照片'}</small></div>` +
+    `<label class="pick" style="margin:0;padding:8px 10px;font-size:14px;color:var(--acc)">換照片<input type="file" accept="image/*" hidden data-i="${i}"></label>` +
+    (p.photo ? `<button data-rm="${i}">移除</button>` : '') + `</div>`).join('') || '<p class="sub">還沒有人</p>';
+  $('people').querySelectorAll('input[type=file]').forEach(inp => inp.onchange = e => tvPhoto(list[+inp.dataset.i].name, e.target.files[0]));
+  $('people').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    await fetch(`/api/avatar?action=remove&k=${PIN}&name=${encodeURIComponent(list[+b.dataset.rm].name)}`); loadPeople(); });
+}
+async function tvPhoto(name, f) {
+  if (!name || !f) return status('請先填名字', 'err');
+  const r = await fetch(`/api/avatar?k=${PIN}&name=${encodeURIComponent(name)}`, { method: 'POST', body: await squareJpeg(f) });
+  const j = await r.json(); status(j.ok ? `✅ 已更新電視上「${name}」的照片` : '❌ ' + (j.msg || '失敗'), j.ok ? 'ok' : 'err'); loadPeople();
+}
+$('newFile').onchange = e => { tvPhoto($('newName').value.trim(), e.target.files[0]); e.target.value = ''; };
+
+function saveTopic() {
+  const t = $('topicIn').value.trim().replace(/^.*[\/#=]/, '');
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(t)) return status('主題格式不對', 'err');
+  topic = t; localStorage.setItem('kai.topic', t); $('setup').hidden = true; load();
+}
+function status(s, cls) { const el = $('status'); el.textContent = s; el.className = 'status ' + (cls || ''); }
+
+async function send() {
+  const text = $('text').value.trim(), name = $('name').value.trim();
+  if (!topic) return status('請先設定電視的主題', 'err');
+  if (!name) { $('name').focus(); return status('請先填你是誰', 'err'); }
+  if (!text) { $('text').focus(); return status('請輸入留言', 'err'); }
+  $('send').disabled = true; status('送出中…');
+  try { await sendAvatar(false); } catch (e) { console.warn(e); }   // 照片送不出去也照樣送留言
+  try {
+    // 不加 Content-Type → 瀏覽器不會先送 CORS 預檢；ntfy 會把根目錄收到的 JSON 當成一則訊息
+    const r = await fetch(server + '/', { method: 'POST',
+      body: JSON.stringify({ topic, title: name, message: text, tags: ['kai'] }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    $('text').value = ''; upd();
+    status('✅ 已送出！電視會跳出留言，阿公阿嬤按 OK 後這裡會顯示「已經看到」', 'ok');
+    setTimeout(load, 800);
+  } catch (e) { status('❌ 送不出去：' + e.message + '（請檢查網路再試一次）', 'err'); }
+  $('send').disabled = false;
+}
+
+function fmt(sec) {
+  const d = new Date(sec * 1000), now = new Date();
+  const day = d.toDateString() === now.toDateString() ? '今天' : `${d.getMonth() + 1}/${d.getDate()}`;
+  return day + ' ' + d.toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function load() {
+  if (!topic) { $('setup').hidden = false; $('list').innerHTML = ''; return; }
+  try {
+    const r = await fetch(`${server}/${encodeURIComponent(topic)}/json?poll=1&since=24h`);
+    const msgs = (await r.text()).trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
+      .filter(m => m.event === 'message' && !(m.tags || []).includes('kai-avatar')).reverse().slice(0, 30);
+    const mine = $('name').value.trim(), myAv = localStorage.getItem('kai.avatar');
+    $('list').innerHTML = msgs.length ? msgs.map(m => {
+      const ack = (m.tags || []).includes('kai-ack');
+      const who = ack ? '電視' : (m.title || '家人');
+      return `<div class="msg${ack ? ' ack' : ''}">` + (ack ? '' : avHtml(who, who === mine ? myAv : '', 'sm')) +
+        `<div class="body"><div class="t">${esc(m.message || '')}</div>` +
+        `<div class="m">${esc(who)} · ${fmt(m.time)}</div></div></div>`;
+    }).join('') : '<p class="sub">還沒有留言</p>';
+  } catch (e) { $('list').innerHTML = '<p class="sub">讀不到最近的留言（' + esc(e.message) + '）</p>'; }
+}
+drawMe(); if (localStorage.getItem('kai.avatar')) $('avTxt').textContent = '這是你的照片（換照片再按一次「選照片」）';
+loadPeople().catch(() => {});
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>
