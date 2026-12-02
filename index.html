@@ -128,7 +128,7 @@
   </div>
   <div id="idEdit">
   <label for="name" style="margin-top:14px">你是誰？（電視上會顯示）</label>
-  <input id="name" maxlength="20" placeholder="例如：愷愷、媽媽、小美" autocomplete="nickname">
+  <input id="name" maxlength="20" placeholder="輸入你的名字" autocomplete="nickname">
   <div class="chips names" id="nameChips"></div>
 
   <div class="me">
@@ -174,7 +174,7 @@ const server = (localStorage.getItem('kai.server') || 'https://ntfy.sh').replace
 const $ = id => document.getElementById(id);
 $('srv').textContent = server.replace(/^https?:\/\//, '');
 
-const NAMES = ['愷愷', '媽媽', '爸爸'];
+const NAMES = [];
 // 常用語：一開始是空的，自己打好按「存成常用語」，只存在這支手機
 let QUICK = []; try { QUICK = JSON.parse(localStorage.getItem('kai.quick') || '[]'); } catch (e) {}
 function drawQuick() {
